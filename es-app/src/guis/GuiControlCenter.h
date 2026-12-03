@@ -200,6 +200,8 @@ private:
 	int mIdleMs = 0;
 	int mChipGroups = 0;
 	float mArtMargin = 0;
+	float mCardPad = 0;
+	float mRowPad = 0;
 	float mStyleScale = 1;
 	std::shared_ptr<Font> mTitleFont;
 	std::vector<std::string> mTitleLines;

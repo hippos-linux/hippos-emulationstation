@@ -158,15 +158,16 @@ static const unsigned int ROW_BG_ALPHA = 0x09;
 static const int INACTIVITY_CLOSE_MS = 20000;
 static const float SLIDER_LABEL_MAX_SHARE = 0.45f;
 static const float BACKDROP_SHOW_THROUGH = 0.10f;
-static const float FOOTER_BAR_WIDTH_FONTS = 110.0f / 13.0f;
-static const float FOOTER_BAR_HEIGHT_FONTS = 18.0f / 13.0f;
+static const float FOOTER_BAR_WIDTH_FONTS = 5.0f;
 static const float STYLE_REFERENCE_HEIGHT = 1080.0f;
 static const float MIN_STYLE_SCALE = 0.7f;
 static const float BODY_PX = 17.0f;
 static const float TITLE_PX = 30.0f;
 static const float SMALL_PX = 14.0f;
-static const float FOOTER_PX = 13.0f;
+static const float FOOTER_PX = 17.0f;
 static const float ART_MARGIN_PX = 8.0f;
+static const float CARD_PAD_PX = 20.0f;
+static const float ROW_PAD_PX = 16.0f;
 static const float TITLE_MIN_SHARE = 2.0f / 3.0f;
 static const int TITLE_MAX_LINES = 2;
 static const float TITLE_LINE_SPACING = 1.25f;
@@ -288,7 +289,7 @@ GuiControlCenter::GuiControlCenter(Window* window, const std::string& xmlPath, f
 	auto menuTheme = ThemeData::getMenuTheme();
 	mFontTitle = menuTheme->Title.font;
 #ifdef HIPPOS
-	float styleScale = std::min(1.0f, std::max(MIN_STYLE_SCALE, mRefHeight / STYLE_REFERENCE_HEIGHT));
+	float styleScale = std::max(MIN_STYLE_SCALE, mRefHeight / STYLE_REFERENCE_HEIGHT);
 	auto stylePx = [styleScale](float px) { return std::max(1, (int)std::round(px * styleScale)); };
 	mFontTitle = Font::get(stylePx(TITLE_PX), menuTheme->Title.font->getPath());
 	mFontText = Font::get(stylePx(BODY_PX), menuTheme->Text.font->getPath());
@@ -296,6 +297,8 @@ GuiControlCenter::GuiControlCenter(Window* window, const std::string& xmlPath, f
 	mFontFooter = Font::get(stylePx(FOOTER_PX), menuTheme->Footer.font->getPath());
 	mFontSub = Font::get(stylePx(SMALL_PX), menuTheme->Text.font->getPath());
 	mArtMargin = ART_MARGIN_PX * styleScale;
+	mCardPad = CARD_PAD_PX * styleScale;
+	mRowPad = ROW_PAD_PX * styleScale;
 	mStyleScale = styleScale;
 #else
 	mFontText = menuTheme->Text.font;
@@ -1077,6 +1080,7 @@ void GuiControlCenter::layout()
 	const float H = mSize.y();
 
 	float cardW = mFitContent ? (mThemeWidth > 0 ? W * mThemeWidth : std::min(H, W * 0.90f)) : W;
+	const float contentW = cardW - 2 * mCardPad;
 
 	// tab conditions resolve late: follow the first visible tab until one is picked
 	if (mTab >= (int)mTabs.size() || !isVisible(mTabs[mTab]) || !mTabChosen)
@@ -1144,7 +1148,7 @@ void GuiControlCenter::layout()
 		{
 			CcKind kind = item->kind;
 			int count = (int)(end - i);
-			int cols = kind == CcKind::Tile ? clampf((int)((cardW + gap) / (7.0f * u + gap)), 2, 4) : count;
+			int cols = kind == CcKind::Tile ? clampf((int)((contentW + gap) / (7.0f * u + gap)), 2, 4) : count;
 			cols = std::min(cols, count);
 
 			if (kind == CcKind::Tile)
@@ -1152,7 +1156,7 @@ void GuiControlCenter::layout()
 				int rows = (count + cols - 1) / cols;
 				cols = (count + rows - 1) / rows;
 			}
-			float cellW = (cardW - gap * (cols - 1)) / cols;
+			float cellW = (contentW - gap * (cols - 1)) / cols;
 
 			float cellH = pictured(item) ? cellW * 9.0f / 16.0f + 2.0f * mRowH : 2.2f * mRowH;
 			if (kind != CcKind::Tile)
@@ -1167,7 +1171,7 @@ void GuiControlCenter::layout()
 				Item* it = items[i + k];
 				int c = k % cols;
 				int r = k / cols;
-				it->rect = Renderer::Rect((int)(c * (cellW + gap)), (int)(y + r * (cellH + gap)), (int)cellW, (int)cellH);
+				it->rect = Renderer::Rect((int)(mCardPad + c * (cellW + gap)), (int)(y + r * (cellH + gap)), (int)cellW, (int)cellH);
 				it->row = kind == CcKind::Tile ? row + r : -1;
 				it->rect.h = (int)cellH;
 
@@ -1191,7 +1195,7 @@ void GuiControlCenter::layout()
 #else
 		float h = item->kind == CcKind::Info ? 1.05f * mRowH : item->kind == CcKind::Graph ? 2.4f * mRowH : rowH;
 #endif
-		item->rect = Renderer::Rect(0, (int)y, (int)cardW, (int)h);
+		item->rect = Renderer::Rect((int)mCardPad, (int)y, (int)contentW, (int)h);
 		item->row = item->kind == CcKind::Info || item->kind == CcKind::Graph ? -1 : row++;
 		y += h;
 		i++;
@@ -1276,10 +1280,12 @@ float GuiControlCenter::viewHeight()
 void GuiControlCenter::sliderTrack(Item* item, float& x, float& w)
 {
 #ifdef HIPPOS
-	float labelW = std::min(mFontText->sizeText(Utils::String::toUpper(item->label), 1.0f).x() + mPad, item->rect.w * SLIDER_LABEL_MAX_SHARE);
+	float labelW = std::min(mFontText->sizeText(item->label, 1.0f).x() + 2 * mRowPad, item->rect.w * SLIDER_LABEL_MAX_SHARE);
+	float valueW = item->showValue ? mFontText->sizeText("100%", 1.0f).x() + mRowPad : 0;
+	x = item->rect.x + labelW;
+	w = item->rect.w - labelW - valueW - mRowPad;
 #else
 	float labelW = std::min(item->rect.w * 0.32f, 7.0f * mUnit);
-#endif
 	float valueW = 0;
 	if (item->showValue)
 	{
@@ -1290,6 +1296,7 @@ void GuiControlCenter::sliderTrack(Item* item, float& x, float& w)
 	}
 	x = item->rect.x + labelW + mPad;
 	w = item->rect.w - labelW - valueW - 3 * mPad;
+#endif
 }
 
 static bool isEnabled(GuiControlCenter::Item* item)
@@ -2404,7 +2411,8 @@ void GuiControlCenter::renderFooterGroups(const Transform4x4f& card)
 	const float spacing = 0.5f * u;
 	const float groupSpacing = 1.4f * u;
 	const float barW = FOOTER_BAR_WIDTH_FONTS * mFontFooter->getSize();
-	const float barH = FOOTER_BAR_HEIGHT_FONTS * mFontFooter->getSize();
+	const float barH = std::max(3.0f, BAR_HEIGHT_UNITS * u);
+	const float percentW = mFontFooter->sizeText("100%", 1.0f).x();
 
 	struct Group { std::string label; std::vector<Item*> bars, texts; };
 	std::vector<Group> groups;
@@ -2424,7 +2432,7 @@ void GuiControlCenter::renderFooterGroups(const Transform4x4f& card)
 	auto groupWidth = [&](const Group& g)
 	{
 		float w = g.label.empty() ? 0 : mFontFooter->sizeText(g.label, 1.0f).x() + spacing;
-		w += g.bars.size() * (barW + spacing);
+		w += g.bars.size() * (barW + spacing + percentW + spacing);
 		for (auto t : g.texts)
 			w += mFontFooter->sizeText(t->value->value, 1.0f).x() + spacing;
 		return w - spacing;
@@ -2441,7 +2449,11 @@ void GuiControlCenter::renderFooterGroups(const Transform4x4f& card)
 	}
 	total += std::max(0, shown - 1) * groupSpacing;
 
+#ifdef HIPPOS
+	float x = std::max(mCardPad + mRowPad, (mCard.w - total) / 2);
+#else
 	float x = std::max(mPad, (mCard.w - total) / 2);
+#endif
 	float y = mCard.h - mHandleH - mHelpH - mFooterH;
 	for (auto& g : groups)
 	{
@@ -2465,14 +2477,15 @@ void GuiControlCenter::renderFooterGroups(const Transform4x4f& card)
 			Renderer::drawRoundRect(x, by, barW, barH, barH / 2, withAlpha(mColorText, PILL_TRACK_ALPHA));
 			if (fraction > 0)
 				Renderer::drawRoundRect(x, by, std::max(barH, barW * fraction), barH, barH / 2, mColorSelector);
-			drawText(mFontFooter, std::to_string((int)std::round(fraction * 100)) + "%", x, y, barW, mFooterH, mColorFooter, ALIGN_CENTER, card);
 			x += barW + spacing;
+			drawText(mFontFooter, std::to_string((int)std::round(fraction * 100)) + "%", x, y, percentW, mFooterH, mColorText, ALIGN_LEFT, card);
+			x += percentW + spacing;
 		}
 
 		for (auto t : g.texts)
 		{
 			float tw = mFontFooter->sizeText(t->value->value, 1.0f).x();
-			drawText(mFontFooter, t->value->value, x, y, tw + 1, mFooterH, mColorFooter, ALIGN_LEFT, card);
+			drawText(mFontFooter, t->value->value, x, y, tw + 1, mFooterH, mColorText, ALIGN_LEFT, card);
 			x += tw + spacing;
 		}
 
@@ -2496,7 +2509,7 @@ void GuiControlCenter::layoutTitle(float cardW)
 {
 	std::string title = mTitle && !mTitle->value.empty() ? mTitle->value : _("QUICK MENU");
 	mLaidOutTitle = title;
-	float avail = cardW - 2 * mPad - titleChipsWidth();
+	float avail = cardW - 2 * (mCardPad + mRowPad) - titleChipsWidth();
 
 	int full = mFontTitle->getSize();
 	int smallest = (int)std::round(full * TITLE_MIN_SHARE);
@@ -2586,11 +2599,11 @@ void GuiControlCenter::renderRow(Item* item, const Transform4x4f& trans, float x
 	const float u = mUnit;
 	unsigned int labelColor = focused ? mColorSelected : disabled ? withAlpha(mColorText, (mColorText & 0xFF) / 3) : mColorText;
 	unsigned int valueColor = focused ? mColorSelected : mColorTitle;
-	float right = x + w - mPad;
+	float right = x + w - mRowPad;
 
 	if (item->kind == CcKind::Info && !item->value)
 	{
-		drawText(mFontText, item->label, x + mPad, y, w - 2 * mPad, h, mColorText, ALIGN_LEFT, trans);
+		drawText(mFontText, item->label, x + mRowPad, y, w - 2 * mRowPad, h, mColorText, ALIGN_LEFT, trans);
 		return;
 	}
 
@@ -2599,11 +2612,11 @@ void GuiControlCenter::renderRow(Item* item, const Transform4x4f& trans, float x
 		std::string value = item->value ? item->value->value : "";
 		if (item->label.empty())
 		{
-			drawText(mFontText, value, x + mPad, y, w - 2 * mPad, h, mColorText, ALIGN_LEFT, trans);
+			drawText(mFontText, value, x + mRowPad, y, w - 2 * mRowPad, h, mColorText, ALIGN_LEFT, trans);
 			return;
 		}
-		drawText(mFontText, item->label, x + mPad, y, w * 0.55f, h, mColorTextDim, ALIGN_LEFT, trans);
-		drawText(mFontText, value, x + w * 0.4f, y, w * 0.6f - mPad, h, mColorTitle, ALIGN_RIGHT, trans);
+		drawText(mFontText, item->label, x + mRowPad, y, w * 0.55f, h, mColorTextDim, ALIGN_LEFT, trans);
+		drawText(mFontText, value, x + w * 0.4f, y, w * 0.6f - mRowPad, h, mColorTitle, ALIGN_RIGHT, trans);
 		return;
 	}
 
@@ -2618,23 +2631,22 @@ void GuiControlCenter::renderRow(Item* item, const Transform4x4f& trans, float x
 
 	if (item->kind == CcKind::Slider)
 	{
-		float labelW = mFontText->sizeText(item->label, 1.0f).x() + 2 * mPad;
 		float f = sliderFraction(item);
 		if (item->showValue)
 		{
 			std::string pct = std::to_string((int)std::round(item->min + f * (item->max - item->min))) + item->unit;
 			float vw = mFontText->sizeText("100%", 1.0f).x();
 			drawText(mFontText, pct, right - vw, y, vw, h, valueColor, ALIGN_RIGHT, trans);
-			right -= vw + mPad;
 		}
-		float bx = x + std::min(labelW, w * SLIDER_LABEL_MAX_SHARE);
-		float bw = right - bx;
+		float bx, bw;
+		sliderTrack(item, bx, bw);
+		bx += x - item->rect.x;
 		float bh = std::max(3.0f, BAR_HEIGHT_UNITS * u);
 		Renderer::setMatrix(trans);
 		Renderer::drawRoundRect(bx, y + (h - bh) / 2, bw, bh, bh / 2, focused ? withAlpha(0x07060FFF, 0x59) : withAlpha(mColorText, TROUGH_ALPHA));
 		if (f > 0)
 			Renderer::drawRoundRect(bx, y + (h - bh) / 2, std::max(bh, bw * f), bh, bh / 2, focused ? 0xFFFFFFFF : mColorSelector);
-		drawText(mFontText, item->label, x + mPad, y, bx - x - mPad, h, labelColor, ALIGN_LEFT, trans);
+		drawText(mFontText, item->label, x + mRowPad, y, bx - x - mRowPad, h, labelColor, ALIGN_LEFT, trans);
 		return;
 	}
 
@@ -2645,7 +2657,7 @@ void GuiControlCenter::renderRow(Item* item, const Transform4x4f& trans, float x
 		std::string value = pending ? item->choices[item->pendingIndex].label : (item->value ? item->value->value : "");
 		float vw = std::min(mFontText->sizeText(value, 1.0f).x(), w * 0.55f);
 		drawText(mFontText, value, right - vw, y, vw + 1, h, valueColor, ALIGN_RIGHT, trans);
-		drawText(mFontText, item->label, x + mPad, y, right - vw - x - 2 * mPad, h, labelColor, ALIGN_LEFT, trans);
+		drawText(mFontText, item->label, x + mRowPad, y, right - vw - x - 2 * mRowPad, h, labelColor, ALIGN_LEFT, trans);
 		return;
 	}
 
@@ -2660,7 +2672,7 @@ void GuiControlCenter::renderRow(Item* item, const Transform4x4f& trans, float x
 		Renderer::setMatrix(trans);
 		Renderer::drawRoundRect(tx, ty, tw, th, th / 2, track);
 		Renderer::drawRoundRect(on ? tx + tw - inset - knob : tx + inset, ty + inset, knob, knob, knob / 2, mColorTitle);
-		drawText(mFontText, item->label, x + mPad, y, tx - x - 2 * mPad, h, labelColor, ALIGN_LEFT, trans);
+		drawText(mFontText, item->label, x + mRowPad, y, tx - x - 2 * mRowPad, h, labelColor, ALIGN_LEFT, trans);
 		return;
 	}
 
@@ -2671,9 +2683,9 @@ void GuiControlCenter::renderRow(Item* item, const Transform4x4f& trans, float x
 		{
 			float vw = std::min(mFontText->sizeText(item->labelValue->value, 1.0f).x(), w * 0.5f);
 			drawText(mFontText, item->labelValue->value, right - vw, y, vw + 1, h, valueColor, ALIGN_RIGHT, trans);
-			right -= vw + mPad;
+			right -= vw + mRowPad;
 		}
-		drawText(mFontText, item->label, x + mPad, y, right - x - 2 * mPad, h, labelColor, ALIGN_LEFT, trans);
+		drawText(mFontText, item->label, x + mRowPad, y, right - x - 2 * mRowPad, h, labelColor, ALIGN_LEFT, trans);
 		return;
 	}
 
@@ -2683,9 +2695,9 @@ void GuiControlCenter::renderRow(Item* item, const Transform4x4f& trans, float x
 		bool armed = mArmed == item;
 		unsigned int bg = armed ? ARMED_COLOR : withAlpha(0xFFFFFFFF, focused ? PILL_FOCUS_ALPHA : PILL_ALPHA);
 		unsigned int fg = armed || focused ? 0xFFFFFFFF : item->confirm ? DANGER_COLOR : mColorTitle;
-		right -= drawPill(button, right, y, h, bg, fg, trans) + mPad;
+		right -= drawPill(button, right, y, h, bg, fg, trans) + mRowPad;
 	}
-	drawText(mFontText, item->label, x + mPad, y, right - x - mPad, h, labelColor, ALIGN_LEFT, trans);
+	drawText(mFontText, item->label, x + mRowPad, y, right - x - mRowPad, h, labelColor, ALIGN_LEFT, trans);
 }
 #endif
 
@@ -3114,7 +3126,7 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 #endif
 
 #ifdef HIPPOS
-	float chipsLeft = mCard.w - mPad;
+	float chipsLeft = mCard.w - mCardPad - mRowPad;
 	for (auto it = mTitleChips.rbegin(); it != mTitleChips.rend(); ++it)
 	{
 		Item* chip = *it;
@@ -3136,7 +3148,7 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 	float lineH = mTitleFont->getHeight(TITLE_LINE_SPACING);
 	float titleTop = (mTitleH - lineH * mTitleLines.size()) / 2;
 	for (size_t i = 0; i < mTitleLines.size(); i++)
-		drawText(mTitleFont, mTitleLines[i], mPad, titleTop + i * lineH, chipsLeft - mPad, lineH, mColorTitle, ALIGN_LEFT, card);
+		drawText(mTitleFont, mTitleLines[i], mCardPad + mRowPad, titleTop + i * lineH, chipsLeft - mCardPad - mRowPad, lineH, mColorTitle, ALIGN_LEFT, card);
 #else
 	drawText(mFontTitle, _("CONTROL CENTER"), mPad, 0, mCard.w - 2 * mPad, mTitleH, mColorTitle, ALIGN_CENTER, card);
 #endif
@@ -3163,7 +3175,12 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 		}
 
 		// close the gaps before the tabs run off the card, then scroll to the active one
-		float avail = mCard.w - 2 * mPad;
+#ifdef HIPPOS
+		const float tabsEdge = mCardPad;
+#else
+		const float tabsEdge = mPad;
+#endif
+		float avail = mCard.w - 2 * tabsEdge;
 #ifdef HIPPOS
 		float gap = std::max(0.6f * u, (avail - textTotal) / tabs.size());
 #else
@@ -3183,7 +3200,7 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 		bool scrolled = false;
 		if (total > avail)
 		{
-			x = clampf(mCard.w / 2 - before - widths[activeTab] / 2, mCard.w - mPad - total, mPad);
+			x = clampf(mCard.w / 2 - before - widths[activeTab] / 2, mCard.w - tabsEdge - total, tabsEdge);
 
 			Vector3f tr = card.translation();
 			int clipY = (int)tr.y();
@@ -3196,7 +3213,7 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 
 			scrolled = clipH > 0;
 			if (scrolled)
-				Renderer::pushClipRect((int)(tr.x() + mPad), clipY, (int)avail, clipH);
+				Renderer::pushClipRect((int)(tr.x() + tabsEdge), clipY, (int)avail, clipH);
 		}
 
 #ifdef HIPPOS
@@ -3249,7 +3266,11 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 #else
 		float y = mTabsH;
 #endif
+#ifdef HIPPOS
+		float right = mCard.w - mCardPad - mRowPad;
+#else
 		float right = mCard.w - mPad;
+#endif
 
 		// the theme's menuButton image can be too faint to read as a button
 		auto buttons = headerButtons();
@@ -3295,10 +3316,11 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 			total += w + spacing;
 		}
 
-		float left = mPad;
 #ifdef HIPPOS
+		float left = mCardPad + mRowPad;
 		float x = left;
 #else
+		float left = mPad;
 		float x = std::max(left, left + (right - left - total + spacing) / 2);
 #endif
 		for (auto& part : parts)
@@ -3648,8 +3670,8 @@ HelpStyle GuiControlCenter::getHelpStyle()
 
 #ifdef HIPPOS
 	style.font = mFontFooter;
-	style.textColor = mColorTextDim;
-	style.iconColor = mColorTextDim;
+	style.textColor = mColorText;
+	style.iconColor = mColorText;
 	style.upperCase = false;
 	float fh = style.font->getHeight(1.0f);
 	style.position = Vector2f(mCard.x + mCard.w / 2.0f, mCard.y + mCard.h - mHandleH - mHelpH + (mHelpH - fh) / 2);
