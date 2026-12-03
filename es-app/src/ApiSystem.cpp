@@ -865,6 +865,11 @@ std::vector<std::string> ApiSystem::getInstallDiskFreeSpace(const std::string& d
 	return executeEnumerationScript("hippos-install listFreeSpace " + disk);
 }
 
+std::vector<std::string> ApiSystem::getInstallSystemTargets()
+{
+	return executeEnumerationScript("hippos-install listSystemTargets");
+}
+
 static std::pair<std::string, int> runInstallCommand(BusyComponent* ui, const std::string& cmd, const std::string& logName)
 {
 	// Merge stderr into the captured stream — mkfs/parted/etc. write their actual
@@ -899,6 +904,12 @@ std::pair<std::string, int> ApiSystem::installInFreeSpace(BusyComponent* ui, std
 	std::string start = freeSpec.substr(0, freeSpec.find(':'));
 	std::string end   = freeSpec.substr(freeSpec.find(':') + 1);
 	return runInstallCommand(ui, "hippos-install installInFreeSpace " + disk + " " + start + " " + end + " " + efiPartition, "hippos-install.log");
+}
+
+std::pair<std::string, int> ApiSystem::installSystemOnly(BusyComponent* ui, std::string disk)
+{
+	LOG(LogDebug) << "ApiSystem::installSystemOnly";
+	return runInstallCommand(ui, "hippos-install installSystem " + disk, "hippos-install.log");
 }
 
 std::vector<std::string> ApiSystem::getAvailableOverclocking()

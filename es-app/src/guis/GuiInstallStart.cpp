@@ -47,6 +47,8 @@ GuiInstallStart::GuiInstallStart(Window* window) : GuiComponent(window),
 		moptionsMode->add(_("FULL DISK (wipe)"),              "full",      true);
 		moptionsMode->add(_("EXISTING PARTITION"),            "partition", false);
 		moptionsMode->add(_("NEW PARTITION IN FREE SPACE"),   "freespace", false);
+		if (!ApiSystem::getInstance()->getInstallSystemTargets().empty())
+			moptionsMode->add(_("SYSTEM ONLY (DATA STAYS ON THIS SD CARD)"), "system", false);
 		mMenu.addWithLabel(_("INSTALL MODE"), moptionsMode);
 
 		// Architecture
@@ -115,6 +117,35 @@ void GuiInstallStart::start()
 		mWindow->pushGui(new GuiMsgBox(mWindow, warning,
 			_("YES"), [win, d, a] {
 				win->pushGui(new GuiInstall(win, d, a));
+			},
+			_("NO"), nullptr
+		));
+		delete this;
+	}
+	else if (mode == "system")
+	{
+		bool supported = false;
+		for (auto& entry : ApiSystem::getInstance()->getInstallSystemTargets())
+			if (Utils::String::split(entry, ' ').at(0) == disk)
+				supported = true;
+		if (!supported)
+		{
+			mWindow->pushGui(new GuiMsgBox(mWindow, _("THE SYSTEM CAN ONLY BE MOVED TO THIS DEVICE'S INTERNAL STORAGE")));
+			return;
+		}
+
+		std::string warning = _("WARNING: This will DESTROY ALL DATA on") + " " + disk + ", " +
+			_("including the system it came with. Back it up first if you may want it back.") + "\n\n" +
+			_("HippOS will run from the internal storage. Your games, saves and settings stay on this SD card, which must stay inserted.") + "\n\n" +
+			_("Continue?");
+
+		Window* win = mWindow;
+		std::string d = disk;
+		mWindow->pushGui(new GuiMsgBox(mWindow, warning,
+			_("YES"), [win, d] {
+				win->pushGui(new GuiInstall(win, [d](BusyComponent* ui) {
+					return ApiSystem::getInstance()->installSystemOnly(ui, d);
+				}));
 			},
 			_("NO"), nullptr
 		));
