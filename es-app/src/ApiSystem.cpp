@@ -1843,6 +1843,11 @@ static std::string LED_COLOUR_NAME;
 static std::string LED_BRIGHTNESS_VALUE;
 static std::string LED_MAX_BRIGHTNESS_VALUE;
 
+static bool isScriptDrivenLed(const std::string& name)
+{
+	return name == "cubexx" || name == "rg_vita_pro" || name == "legiongos" || name == "legiongo" || name == "rg55g1" || name == "awinic";
+}
+
 bool ApiSystem::getLED(int& red, int& green, int& blue)
 {	
 #if WIN32
@@ -1884,6 +1889,14 @@ bool ApiSystem::getLED(int& red, int& green, int& blue)
 			LED_COLOUR_NAME = "cubexx";
 			mSystemLedType = LED_TYPE_UNIFIED;
 			LOG(LogInfo) << "ApiSystem::getLED > Found Anbernic CubeXX LED at " << entry;
+			break;
+		}
+
+		if (entry.find("/awinic") != std::string::npos)
+		{
+			LED_COLOUR_NAME = "awinic";
+			mSystemLedType = LED_TYPE_UNIFIED;
+			LOG(LogInfo) << "ApiSystem::getLED > Found MiniLoong Pocket 1 LEDs at " << entry;
 			break;
 		}
 
@@ -1960,7 +1973,7 @@ bool ApiSystem::getLED(int& red, int& green, int& blue)
 			blockColourChanges();
 			return true;
 		}
-		else if (LED_COLOUR_NAME == "cubexx" || LED_COLOUR_NAME == "rg_vita_pro" || LED_COLOUR_NAME == "legiongos" || LED_COLOUR_NAME == "legiongo" || LED_COLOUR_NAME == "rg55g1") 
+		else if (isScriptDrivenLed(LED_COLOUR_NAME)) 
 		{
 			getLEDColours(red, green, blue);
 			blockColourChanges();
@@ -2072,7 +2085,7 @@ void ApiSystem::setLEDColours(int red, int green, int blue)
 	{
 		if (LED_COLOUR_NAME.empty() || LED_COLOUR_NAME == "notfound") return;
 
-		if (LED_COLOUR_NAME == "cubexx" || LED_COLOUR_NAME == "rg_vita_pro" || LED_COLOUR_NAME == "legiongos" || LED_COLOUR_NAME == "legiongo" || LED_COLOUR_NAME == "rg55g1") {
+		if (isScriptDrivenLed(LED_COLOUR_NAME)) {
 			executeScript("hippos-led set_color_force_dec " + 
                           std::to_string(red) + " " + 
                           std::to_string(green) + " " + 
@@ -2142,7 +2155,7 @@ bool ApiSystem::getLEDBrightness(int& value)
 #endif
 
     // Handle software-controlled brightness platforms directly from configuration
-    if (LED_COLOUR_NAME == "cubexx" || LED_COLOUR_NAME == "rg_vita_pro" || LED_COLOUR_NAME == "legiongos" || LED_COLOUR_NAME == "legiongo" || LED_COLOUR_NAME == "rg55g1")
+    if (isScriptDrivenLed(LED_COLOUR_NAME))
     {
         mSystemLedType = LED_TYPE_UNIFIED;
         std::string valStr = SystemConf::getInstance()->get("led.brightness");
@@ -2237,7 +2250,7 @@ void ApiSystem::setLEDBrightness(int value)
 		return;
 	}
 
-	if (LED_COLOUR_NAME == "cubexx" || LED_COLOUR_NAME == "rg_vita_pro" || LED_COLOUR_NAME == "legiongos" || LED_COLOUR_NAME == "legiongo") {
+	if (isScriptDrivenLed(LED_COLOUR_NAME)) {
 		SystemConf::getInstance()->set("led.brightness", std::to_string(value));
 		SystemConf::getInstance()->saveSystemConf();
 		int r, g, b;

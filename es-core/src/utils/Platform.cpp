@@ -193,24 +193,6 @@ namespace Utils
 #endif
 		}
 
-		int runShutdownCommand()
-		{
-#ifdef WIN32 // windows
-			return system("shutdown -s -t 0");
-#else // osx / linux
-		return system("shutdown -P -h now");
-#endif
-		}
-
-		int runRestartCommand()
-		{
-#ifdef WIN32 // windows
-			return system("shutdown -r -t 0");
-#else // osx / linux
-			return system("shutdown -r now");
-#endif
-		}
-
 		static QuitMode quitMode = QuitMode::QUIT;
 
 		void touch(const std::string& filename);
@@ -270,13 +252,11 @@ namespace Utils
 			case QuitMode::FAST_REBOOT:
 				LOG(LogInfo) << "Rebooting system";
 				touch("/tmp/reboot.please");
-				runRestartCommand();
 				break;
 			case QuitMode::SHUTDOWN:
 			case QuitMode::FAST_SHUTDOWN:
 				LOG(LogInfo) << "Shutting system down";
 				touch("/tmp/shutdown.please");
-				runShutdownCommand();
 				break;
 			}
 		}
