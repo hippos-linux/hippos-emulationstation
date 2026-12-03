@@ -5,6 +5,10 @@
 #include "ApiSystem.h"
 #include "views/UIModeController.h"
 
+#ifndef WIN32
+#include <sys/stat.h>
+#endif
+
 
 GuiSystemInformation::GuiSystemInformation(Window* window) : GuiSettings(window, _("INFORMATION").c_str())
 {
@@ -21,10 +25,13 @@ GuiSystemInformation::GuiSystemInformation(Window* window) : GuiSettings(window,
 	addWithLabel(_("DISK USAGE"), std::make_shared<TextComponent>(window, ApiSystem::getInstance()->getFreeSpaceUserInfo(), font, warning ? 0xFF0000FF : color));
 
 	#ifndef WIN32
-		std::string path = "/media";
-		for (const auto & entry : Utils::FileSystem::getDirContent(path)) {
-			if (entry != "/media/SHARE" && entry != "/media/HIPPOS") {
-				addWithLabel(_("DISK USAGE") + " " + entry, std::make_shared<TextComponent>(window, ApiSystem::getInstance()->getFreeSpaceInfo(entry), font, warning ? 0xFF0000FF : color));
+		struct stat media;
+		if (stat("/media", &media) == 0)
+		{
+			for (const auto & entry : Utils::FileSystem::getDirContent("/media")) {
+				struct stat drive;
+				if (stat(entry.c_str(), &drive) == 0 && S_ISDIR(drive.st_mode) && drive.st_dev != media.st_dev)
+					addWithLabel(_("DISK USAGE") + " " + entry, std::make_shared<TextComponent>(window, ApiSystem::getInstance()->getFreeSpaceInfo(entry), font, warning ? 0xFF0000FF : color));
 			}
 		}
 	#endif
