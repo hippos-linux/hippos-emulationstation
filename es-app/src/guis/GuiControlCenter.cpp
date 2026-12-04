@@ -1155,12 +1155,19 @@ void GuiControlCenter::layout()
 			CcKind kind = item->kind;
 			int count = (int)(end - i);
 			int cols = kind == CcKind::Tile ? clampf((int)((contentW + gap) / (7.0f * u + gap)), 2, 4) : count;
-			cols = std::min(cols, count);
-
-			if (kind == CcKind::Tile)
+#ifdef HIPPOS
+			bool fixedColumns = pictured(item);
+#else
+			bool fixedColumns = false;
+#endif
+			if (!fixedColumns)
 			{
-				int rows = (count + cols - 1) / cols;
-				cols = (count + rows - 1) / rows;
+				cols = std::min(cols, count);
+				if (kind == CcKind::Tile)
+				{
+					int rows = (count + cols - 1) / cols;
+					cols = (count + rows - 1) / rows;
+				}
 			}
 			float cellW = (contentW - gap * (cols - 1)) / cols;
 
@@ -2795,8 +2802,13 @@ void GuiControlCenter::renderItem(Item* item, const Transform4x4f& trans, float 
 			item->image->render(trans);
 
 			float th = (h - ih) / 2;
+			std::string pictureSub = item->subLabel;
+#ifdef HIPPOS
+			if (mArmed == item)
+				pictureSub = _("Press again to confirm");
+#endif
 			drawText(mFontText, Utils::String::toUpper(item->label), x + mPad, y + ih, tw, th, fg, ALIGN_LEFT, trans);
-			drawText(mFontSub, item->subLabel, x + mPad, y + ih + th * 0.9f, tw, th, focused ? mColorSelected : mColorTextDim, ALIGN_LEFT, trans);
+			drawText(mFontSub, pictureSub, x + mPad, y + ih + th * 0.9f, tw, th, focused ? mColorSelected : mColorTextDim, ALIGN_LEFT, trans);
 			break;
 		}
 
@@ -2902,7 +2914,7 @@ void GuiControlCenter::renderItem(Item* item, const Transform4x4f& trans, float 
 		float headH = mRowH;
 		float f = item->history.empty() ? 0 : item->history.back();
 		std::string value = item->history.empty() ? "-" : std::to_string((int)std::round(f)) + item->unit;
-		float vw = mFontText->sizeText("100" + item->unit, 1.0f).x();
+		float vw = std::max(mFontText->sizeText("100" + item->unit, 1.0f).x(), mFontText->sizeText(value, 1.0f).x());
 
 		drawText(mFontText, Utils::String::toUpper(item->label), x + mPad, y, w * 0.4f, headH, mColorText, ALIGN_LEFT, trans);
 		const unsigned int warnColor = 0xE5A23AFF;
