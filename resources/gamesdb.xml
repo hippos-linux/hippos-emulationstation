@@ -171,6 +171,9 @@
     <game id="aplatoon">
       <gun/>
     </game>
+    <game id="aquajet">
+      <wheel rotation="270"/>
+    </game>
     <game id="arcadecl">
       <trackball/>
     </game>
@@ -3513,6 +3516,15 @@
     <game id="rapidfire">
       <gun/>
     </game>
+    <game id="raverace">
+      <wheel rotation="270"/>
+    </game>
+    <game id="raveracej">
+      <wheel rotation="270"/>
+    </game>
+    <game id="raveraceja">
+      <wheel rotation="270"/>
+    </game>
     <game id="raveracj">
       <wheel rotation="270"/>
     </game>
@@ -3587,6 +3599,12 @@
     </game>
     <game id="RingRiders">
       <wheel/>
+    </game>
+    <game id="ringout">
+      <wheel rotation="270"/>
+    </game>
+    <game id="ringouto">
+      <wheel rotation="270"/>
     </game>
     <game id="ripcord">
       <spinner/>
@@ -4353,6 +4371,9 @@
     <game id="SWDC">
       <wheel/>
     </game>
+    <game id="swracer">
+      <wheel rotation="270"/>
+    </game>
     <game id="swtrilgy">
       <gun/>
     </game>
@@ -4975,6 +4996,9 @@
     <game id="WastelandRacers">
       <wheel/>
     </game>
+    <game id="waverunr">
+      <wheel rotation="270"/>
+    </game>
     <game id="wcbowl">
       <trackball/>
     </game>
@@ -5129,6 +5153,12 @@
       <wheel rotation="270"/>
     </game>
     <game id="wrallyb">
+      <wheel rotation="270"/>
+    </game>
+    <game id="wrungp">
+      <wheel rotation="270"/>
+    </game>
+    <game id="wrungpo">
       <wheel rotation="270"/>
     </game>
     <game id="wschamp">
@@ -6251,6 +6281,7 @@
     </game>
     <game id="extremeg2">
       <controller rumble="true"/>
+      <wheel wheel="joystick1left" rotation="180" accelerate="z" brake="b" downshift="a"/>
     </game>
     <game id="mariogolf">
       <controller rumble="true"/>
@@ -6496,6 +6527,7 @@
     </game>
     <game id="topgearrally2">
       <controller rumble="true"/>
+      <wheel wheel="joystick1left" rotation="180" accelerate="a" brake="b"/>
     </game>
     <game id="topgearrally">
       <controller rumble="true"/>
@@ -6678,6 +6710,7 @@
     </game>
     <game id="f1worldgrandprixii">
       <controller rumble="true"/>
+      <wheel wheel="joystick1left" rotation="180" accelerate="a" brake="b" deadzone="5"/>
     </game>
     <game id="f1worldgrandprix">
       <controller rumble="true"/>
@@ -6740,6 +6773,7 @@
     </game>
     <game id="hotwheelsturboracing">
       <controller rumble="true"/>
+      <wheel wheel="joystick1left" rotation="180" accelerate="a" brake="b" deadzone="20"/>
     </game>
     <game id="hotwheels">
       <wheel wheel="joystick1left" rotation="180" accelerate="a" brake="b" deadzone="20"/>
@@ -6796,6 +6830,7 @@
     </game>
     <game id="rush2extremeracingusa">
       <controller rumble="true"/>
+      <wheel wheel="joystick1left" rotation="180" accelerate="a" brake="b" deadzone="15"/>
     </game>
     <game id="rush2extremeracing">
       <wheel wheel="joystick1left" rotation="180" accelerate="a" brake="b" deadzone="15"/>
@@ -8040,6 +8075,11 @@
   </system>
   <system id="pygame">
     <game id="pygun">
+      <gun/>
+    </game>
+  </system>
+  <system id="rawthrills">
+    <game id="halo" name="Halo: Fireteam Raven">
       <gun/>
     </game>
   </system>

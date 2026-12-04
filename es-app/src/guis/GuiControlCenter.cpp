@@ -1122,6 +1122,12 @@ void GuiControlCenter::layout()
 		}
 	}
 
+	// the tab's slider tracks line up after its longest label
+	mSliderLabelW = 7.0f * u;
+	for (auto item : items)
+		if (item->kind == CcKind::Slider)
+			mSliderLabelW = std::max(mSliderLabelW, mFontText->sizeText(Utils::String::toUpper(item->label), 1.0f).x() + mPad);
+
 	for (size_t i = 0; i < items.size(); )
 	{
 		Item* item = items[i];
@@ -1285,7 +1291,7 @@ void GuiControlCenter::sliderTrack(Item* item, float& x, float& w)
 	x = item->rect.x + labelW;
 	w = item->rect.w - labelW - valueW - mRowPad;
 #else
-	float labelW = std::min(item->rect.w * 0.32f, 7.0f * mUnit);
+	float labelW = std::min(item->rect.w * 0.32f, mSliderLabelW);
 	float valueW = 0;
 	if (item->showValue)
 	{
@@ -1539,7 +1545,7 @@ void GuiControlCenter::request(const std::shared_ptr<Binding>& b)
 	});
 }
 
-static const int HIDDEN_SAMPLE_MS = 5000;
+static const int HIDDEN_SAMPLE_MS = 30000;
 
 static std::string historyPath()
 {

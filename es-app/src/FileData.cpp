@@ -97,6 +97,9 @@ bool FileData::restartRunningGameAtState(int slot)
 		if (state->slot != slot)
 			continue;
 
+		if (state->config != nullptr && !state->config->emulator.empty() && !state->config->isActiveConfig(game))
+			continue;
+
 		{
 			std::unique_lock<std::mutex> lock(sRestartLock);
 			sRestartGame = game;
@@ -871,7 +874,11 @@ bool FileData::launchGame(Window* window, LaunchGameOptions options)
 
 	time_t tstart = time(NULL);
 
-	LOG(LogInfo) << "	" << command;
+	std::string logCommand = command;
+	if (!options.netplayClientPassword.empty())
+		logCommand = Utils::String::replace(logCommand, "-netplaypass " + options.netplayClientPassword, "-netplaypass ***");
+
+	LOG(LogInfo) << "	" << logCommand;
 
 	auto p2kConv = convertP2kFile();
 
