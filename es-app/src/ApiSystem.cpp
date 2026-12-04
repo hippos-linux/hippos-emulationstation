@@ -788,6 +788,21 @@ bool ApiSystem::isHdrSupported()
 {
 	return executeScript("hippos-resolution supportHdr", nullptr).second == 0;
 }
+
+std::vector<std::string> ApiSystem::getGpus()
+{
+	return executeEnumerationScript("hippos-resolution listGpus");
+}
+
+std::vector<std::string> ApiSystem::getBatteryChargeModes()
+{
+	return executeEnumerationScript("hippos-battery-charge list");
+}
+
+void ApiSystem::setBatteryChargeMode(const std::string& mode)
+{
+	executeScript("hippos-battery-charge set " + mode);
+}
 #endif
 
 std::vector<std::string> ApiSystem::getCustomRunners() 

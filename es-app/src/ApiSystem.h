@@ -301,6 +301,9 @@ public:
     std::vector<std::string> getInstallDiskFreeSpace(const std::string& disk);
     std::vector<std::string> getInstallSystemTargets();
     bool isVrrSupported();
+    std::vector<std::string> getGpus();
+    std::vector<std::string> getBatteryChargeModes();
+    void setBatteryChargeMode(const std::string& mode);
     std::pair<std::string, int> installToPartition(BusyComponent* ui, std::string partition, std::string efiPartition);
     std::pair<std::string, int> installInFreeSpace(BusyComponent* ui, std::string disk, std::string freeSpec, std::string efiPartition);
     std::pair<std::string, int> installSystemOnly(BusyComponent* ui, std::string disk);
