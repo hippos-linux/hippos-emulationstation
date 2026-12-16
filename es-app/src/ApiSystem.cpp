@@ -485,34 +485,29 @@ std::pair<std::string, int> ApiSystem::backupSystem(BusyComponent* ui, std::stri
 	return std::pair<std::string, int>(std::string(line), exitCode);
 }
 
-std::pair<std::string, int> ApiSystem::installSystem(BusyComponent* ui, std::string device, std::string architecture) 
+static std::pair<std::string, int> runInstallCommand(BusyComponent* ui, const std::string& cmd, const std::string& logName)
 {
-	LOG(LogDebug) << "ApiSystem::installSystem";
-
-	std::string updatecommand = "hippos-install install " + device + " " + architecture;
-	FILE *pipe = popen(updatecommand.c_str(), "r");
+	FILE* pipe = popen((cmd + " 2>&1").c_str(), "r");
 	if (pipe == NULL)
-		return std::pair<std::string, int>(std::string("Cannot call install command"), -1);
+		return { "Cannot call install command", -1 };
 
 	char line[1024] = "";
-
-	FILE *flog = fopen(Utils::FileSystem::combine(Paths::getLogPath(), "hippos-install.log").c_str(), "w");
-	while (fgets(line, 1024, pipe)) 
+	FILE* flog = fopen(Utils::FileSystem::combine(Paths::getLogPath(), logName).c_str(), "w");
+	while (fgets(line, 1024, pipe))
 	{
 		strtok(line, "\n");
 		if (flog != NULL) fprintf(flog, "%s\n", line);
 		ui->setText(std::string(line));
 	}
-
 	int exitCode = WEXITSTATUS(pclose(pipe));
+	if (flog != NULL) { fprintf(flog, "Exit code : %d\n", exitCode); fclose(flog); }
+	return { std::string(line), exitCode };
+}
 
-	if (flog != NULL)
-	{
-		fprintf(flog, "Exit code : %d\n", exitCode);
-		fclose(flog);
-	}
-
-	return std::pair<std::string, int>(std::string(line), exitCode);
+std::pair<std::string, int> ApiSystem::installSystem(BusyComponent* ui, std::string device, std::string architecture)
+{
+	LOG(LogDebug) << "ApiSystem::installSystem";
+	return runInstallCommand(ui, "hippos-install install " + device + " " + architecture, "hippos-install.log");
 }
 
 std::pair<std::string, int> ApiSystem::scrape(BusyComponent* ui) 
@@ -833,31 +828,7 @@ std::vector<std::string> ApiSystem::getAvailableHipposDisks()
 std::pair<std::string, int> ApiSystem::cloneDisk(BusyComponent* ui, std::string sourceDisk, std::string targetDisk)
 {
 	LOG(LogDebug) << "ApiSystem::cloneDisk";
-
-	std::string cmd = "hippos-install cloneFrom " + sourceDisk + " " + targetDisk;
-	FILE* pipe = popen(cmd.c_str(), "r");
-	if (pipe == NULL)
-		return std::pair<std::string, int>(std::string("Cannot call clone command"), -1);
-
-	char line[1024] = "";
-
-	FILE* flog = fopen(Utils::FileSystem::combine(Paths::getLogPath(), "hippos-clone.log").c_str(), "w");
-	while (fgets(line, 1024, pipe))
-	{
-		strtok(line, "\n");
-		if (flog != NULL) fprintf(flog, "%s\n", line);
-		ui->setText(std::string(line));
-	}
-
-	int exitCode = WEXITSTATUS(pclose(pipe));
-
-	if (flog != NULL)
-	{
-		fprintf(flog, "Exit code : %d\n", exitCode);
-		fclose(flog);
-	}
-
-	return std::pair<std::string, int>(std::string(line), exitCode);
+	return runInstallCommand(ui, "hippos-install cloneFrom " + sourceDisk + " " + targetDisk, "hippos-clone.log");
 }
 
 std::vector<std::string> ApiSystem::getInstallDiskAllPartitions(const std::string& disk)
@@ -883,27 +854,6 @@ std::vector<std::string> ApiSystem::getInstallDiskFreeSpace(const std::string& d
 std::vector<std::string> ApiSystem::getInstallSystemTargets()
 {
 	return executeEnumerationScript("hippos-install listSystemTargets");
-}
-
-static std::pair<std::string, int> runInstallCommand(BusyComponent* ui, const std::string& cmd, const std::string& logName)
-{
-	// Merge stderr into the captured stream — mkfs/parted/etc. write their actual
-	// error text there, and without this the log only ever shows the exit code.
-	FILE* pipe = popen((cmd + " 2>&1").c_str(), "r");
-	if (pipe == NULL)
-		return { "Cannot call install command", -1 };
-
-	char line[1024] = "";
-	FILE* flog = fopen(Utils::FileSystem::combine(Paths::getLogPath(), logName).c_str(), "w");
-	while (fgets(line, 1024, pipe))
-	{
-		strtok(line, "\n");
-		if (flog != NULL) fprintf(flog, "%s\n", line);
-		ui->setText(std::string(line));
-	}
-	int exitCode = WEXITSTATUS(pclose(pipe));
-	if (flog != NULL) { fprintf(flog, "Exit code : %d\n", exitCode); fclose(flog); }
-	return { std::string(line), exitCode };
 }
 
 std::pair<std::string, int> ApiSystem::installToPartition(BusyComponent* ui, std::string partition, std::string efiPartition)

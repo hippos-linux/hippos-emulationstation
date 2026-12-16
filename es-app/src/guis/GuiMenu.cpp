@@ -1453,6 +1453,19 @@ static std::vector<std::pair<std::string, std::string>> getScriptOutput(const st
 }
 #endif
 
+static std::string timezoneLabel(const std::string& tz)
+{
+	const std::string etcGmt = "Etc/GMT";
+	if (Utils::String::startsWith(tz, etcGmt) && tz.size() > etcGmt.size() + 1)
+	{
+		char sign = tz[etcGmt.size()];
+		std::string hours = tz.substr(etcGmt.size() + 1);
+		if ((sign == '+' || sign == '-') && hours != "0")
+			return std::string("UTC") + (sign == '+' ? '-' : '+') + hours;
+	}
+	return Utils::String::toUpper(tz);
+}
+
 void GuiMenu::openSystemSettings()
 {
 	Window *window = mWindow;
@@ -1678,7 +1691,7 @@ void GuiMenu::openSystemSettings()
 			auto tzChoices = std::make_shared<OptionListComponent<std::string> >(mWindow, _("SELECT YOUR TIME ZONE"), false);
 
 			for (auto tz : availableTimezones)
-				tzChoices->add(_(Utils::String::toUpper(tz).c_str()), tz, currentTZ == tz);
+				tzChoices->add(timezoneLabel(tz), tz, currentTZ == tz);
 
 			s->addWithLabel(_("TIME ZONE"), tzChoices);
 			s->addSaveFunc([tzChoices]
