@@ -3222,7 +3222,11 @@ void GuiControlCenter::render(const Transform4x4f& parentTrans)
 
 			Vector3f tr = card.translation();
 			int clipY = (int)tr.y();
+#ifdef HIPPOS
+			int clipH = (int)(mTabsH + mHeaderH);
+#else
 			int clipH = (int)mTabsH;
+#endif
 			if (clipY < 0)
 			{
 				clipH += clipY;
