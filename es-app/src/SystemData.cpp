@@ -23,6 +23,7 @@
 #include "ThreadedHasher.h"
 #include <unordered_set>
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include "SaveStateRepository.h"
 #include "Paths.h"
@@ -978,16 +979,16 @@ bool SystemData::loadConfig(Window* window)
 		pThreadPool->queueWorkItem([] { CollectionSystemManager::get()->loadCollectionSystems(); });
 	}
 
-	int processedSystem = 0;
+	std::vector<std::atomic<bool>> systemLoaded(systemCount);
 
 	for (pugi::xml_node system = systemList.child("system"); system; system = system.next_sibling("system"))
 	{
 		if (pThreadPool != NULL)
 		{
-			pThreadPool->queueWorkItem([system, currentSystem, systems, &processedSystem]
+			pThreadPool->queueWorkItem([system, currentSystem, systems, &systemLoaded]
 			{
 				systems[currentSystem] = loadSystem(system);
-				processedSystem++;
+				systemLoaded[currentSystem] = true;
 			});
 		}
 		else
@@ -1011,11 +1012,14 @@ bool SystemData::loadConfig(Window* window)
 	{
 		if (window != NULL)
 		{
-			pThreadPool->wait([window, &processedSystem, systemCount, &systemsNames]
+			pThreadPool->wait([window, &systemLoaded, systemCount, &systemsNames]
 			{
-				int px = processedSystem - 1;
-				if (px >= 0 && px < systemsNames.size())
-					window->renderSplashScreen(systemsNames.at(px), (float)px / (float)(systemCount + 2));
+				auto loading = std::find(systemLoaded.cbegin(), systemLoaded.cend(), false);
+				if (loading != systemLoaded.cend())
+				{
+					int loadedCount = std::count(systemLoaded.cbegin(), systemLoaded.cend(), true);
+					window->renderSplashScreen(systemsNames.at(loading - systemLoaded.cbegin()), (float)loadedCount / (float)(systemCount + 2));
+				}
 			}, 50);
 		}
 		else
