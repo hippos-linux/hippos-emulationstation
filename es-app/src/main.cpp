@@ -1,5 +1,6 @@
 //EmulationStation, a graphical front-end for ROM browsing. Created by Alec "Aloshi" Lofquist.
 //http://www.aloshi.com
+#include "GameFolderScan.h"
 #include "romm/RommSync.h"
 #include "romm/RommSaves.h"
 #include "romm/RommPlaySessions.h"
@@ -675,7 +676,7 @@ int main(int argc, char* argv[])
 	Window window;
 	ViewController::init(&window);
 
-	window.setReloadGamelistsCallback([&window] { GuiMenu::updateGameLists(&window, false); });	
+	window.setReloadGamelistsCallbacks([&window] { GameFolderScan::start(&window); }, [&window] { GameFolderScan::reload(&window); });
 	window.pushGui(ViewController::get());
 	if (!window.init(true, false))
 	{
@@ -938,6 +939,7 @@ int main(int argc, char* argv[])
 	Romm::RommSync::stop();
 	Romm::RommPlaySessions::stop();
 	Romm::stopOnDemand();
+	GameFolderScan::stop();
 	ThreadedHasher::stop();
 	ThreadedScraper::stop();
 #ifdef HIPPOS

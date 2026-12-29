@@ -114,8 +114,9 @@ public:
 	bool hasMouseCapture(GuiComponent* mouseCapture) { return mMouseCapture == mouseCapture; }
 
 	void processStorageRequest(std::string line);
-	void setReloadGamelistsCallback(const std::function<void()>& func);
+	void setReloadGamelistsCallbacks(const std::function<void()>& prepare, const std::function<void()>& reload);
 	void requestGamelistReload();
+	void reloadGamelistsWhenMenusClose();
 
 private:
 	std::vector<GuiComponent*> hitTest(int x, int y);
@@ -194,6 +195,7 @@ private:
 	void resetMenuBackgroundShader();
 	unsigned int mMenuBackgroundShaderTextureCache;
 
+	std::function<void()> mPrepareGamelistReloadCallback;
 	std::function<void()> mReloadGamelistsCallback;
 	bool mGamelistReloadPending = false;
 };

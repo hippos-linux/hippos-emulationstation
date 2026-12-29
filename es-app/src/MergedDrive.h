@@ -9,6 +9,7 @@
 namespace MergedDrive
 {
 	bool isOnMergedDrive(const std::string& path);
+	void prepareFolder(const std::string& dir);
 	std::optional<std::unordered_set<std::string>> internalFileNames(const std::string& dir);
 }
 

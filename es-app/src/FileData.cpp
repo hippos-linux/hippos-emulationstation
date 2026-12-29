@@ -1,4 +1,5 @@
 #include "FileData.h"
+#include <sstream>
 #include "MergedDrive.h"
 #include "romm/RommPlaySessions.h"
 #include "romm/RommSaves.h"
@@ -1026,9 +1027,14 @@ bool FileData::hasContentFiles()
 	if (mPath.empty())
 		return false;
 
-	std::string ext = Utils::String::toLower(Utils::FileSystem::getExtension(mPath));
+	return hasContentFiles(mPath, getSourceFileData()->getSystemEnvData()->mSearchExtensions);
+}
+
+bool FileData::hasContentFiles(const std::string& path, const std::set<std::string>& systemExtensions)
+{
+	std::string ext = Utils::String::toLower(Utils::FileSystem::getExtension(path));
 	if (ext == ".m3u" || ext == ".cue" || ext == ".ccd" || ext == ".gdi")
-		return getSourceFileData()->getSystemEnvData()->isValidExtension(ext) && getSourceFileData()->getSystemEnvData()->mSearchExtensions.size() > 1;
+		return systemExtensions.count(ext) != 0 && systemExtensions.size() > 1;
 
 	return false;
 }
@@ -1097,21 +1103,16 @@ std::set<std::string> FileData::getContentFiles()
 		{
 			std::string start = "FILE";
 
-			std::ifstream cue(WINSTRINGW(mPath));
-			if (cue && cue.is_open())
+			std::istringstream cue(Utils::FileSystem::readAllText(mPath));
+			std::string line;
+			while (std::getline(cue, line))
 			{
-				std::string line;
-				while (std::getline(cue, line))
-				{
-					if (!Utils::String::startsWith(line, start))
-						continue;
+				if (!Utils::String::startsWith(line, start))
+					continue;
 
-					auto tokens = getTokens(line);
-					if (tokens.size() > 1)
-						files.insert(path + "/" + tokens[1]);
-				}
-
-				cue.close();
+				auto tokens = getTokens(line);
+				if (tokens.size() > 1)
+					files.insert(path + "/" + tokens[1]);
 			}
 		}
 		else if (ext == ".ccd")
@@ -1124,43 +1125,33 @@ std::set<std::string> FileData::getContentFiles()
 		}
 		else if (ext == ".m3u" || ext == ".xbox360")
 		{
-			std::ifstream m3u(WINSTRINGW(mPath));
-			if (m3u && m3u.is_open())
+			std::istringstream m3u(Utils::FileSystem::readAllText(mPath));
+			std::string line;
+			while (std::getline(m3u, line))
 			{
-				std::string line;
-				while (std::getline(m3u, line))
-				{
-					auto trim = Utils::String::trim(line);
-					if (trim.empty() || trim[0] == '#')
-						continue;
+				auto trim = Utils::String::trim(line);
+				if (trim.empty() || trim[0] == '#')
+					continue;
 
-					trim = Utils::String::replace(trim, "\\", "/");
+				trim = Utils::String::replace(trim, "\\", "/");
 
-					if (Utils::FileSystem::isAbsolute(trim))
-						files.insert(Utils::FileSystem::getGenericPath(trim));
-					else if (trim[0] == '/')
-						continue;
-					else
-						files.insert(Utils::FileSystem::getCanonicalPath(path + "/" + trim));
-				}
-
-				m3u.close();
+				if (Utils::FileSystem::isAbsolute(trim))
+					files.insert(Utils::FileSystem::getGenericPath(trim));
+				else if (trim[0] == '/')
+					continue;
+				else
+					files.insert(Utils::FileSystem::getCanonicalPath(path + "/" + trim));
 			}
 		}
 		else if (ext == ".gdi")
 		{
-			std::ifstream gdi(WINSTRINGW(mPath));
-			if (gdi && gdi.is_open())
+			std::istringstream gdi(Utils::FileSystem::readAllText(mPath));
+			std::string line;
+			while (std::getline(gdi, line))
 			{
-				std::string line;
-				while (std::getline(gdi, line))
-				{
-					auto tokens = getTokens(line);
-					if (tokens.size() > 5 && tokens[4].find(".") != std::string::npos)
-						files.insert(path + "/" + tokens[4]);
-				}
-
-				gdi.close();
+				auto tokens = getTokens(line);
+				if (tokens.size() > 5 && tokens[4].find(".") != std::string::npos)
+					files.insert(path + "/" + tokens[4]);
 			}			
 		}
 	}

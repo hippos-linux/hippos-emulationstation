@@ -190,6 +190,7 @@ public:
 	std::string getCurrentGameSetting(const std::string& settingName);
 
 	bool hasContentFiles();
+	static bool hasContentFiles(const std::string& path, const std::set<std::string>& systemExtensions);
 	std::set<std::string> getContentFiles();
 
 	void setSelectedGame();

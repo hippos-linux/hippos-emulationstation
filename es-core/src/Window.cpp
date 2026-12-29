@@ -100,7 +100,7 @@ void Window::removeGui(GuiComponent* gui)
 			}
 
 			if (mGamelistReloadPending && mGuiStack.size() == 1)
-				postToUiThread([this] { requestGamelistReload(); });
+				postToUiThread([this] { reloadGamelistsWhenMenusClose(); });
 
 			return;
 		}
@@ -1463,12 +1463,19 @@ bool Window::processMouseButton(int button, bool down, int x, int y)
 	return false;
 }
 
-void Window::setReloadGamelistsCallback(const std::function<void()>& func)
+void Window::setReloadGamelistsCallbacks(const std::function<void()>& prepare, const std::function<void()>& reload)
 {
-    mReloadGamelistsCallback = func;
+	mPrepareGamelistReloadCallback = prepare;
+	mReloadGamelistsCallback = reload;
 }
 
 void Window::requestGamelistReload()
+{
+	if (mPrepareGamelistReloadCallback)
+		mPrepareGamelistReloadCallback();
+}
+
+void Window::reloadGamelistsWhenMenusClose()
 {
 	if (mGuiStack.size() > 1)
 	{
@@ -1493,7 +1500,6 @@ void Window::processStorageRequest(std::string line)
 			isProcessing = false;
 			if (needReload) {
 				requestGamelistReload();
-				this->displayNotificationMessage(_("Reloaded the games list..."));
 				needReload = false;
 			}
 			return;

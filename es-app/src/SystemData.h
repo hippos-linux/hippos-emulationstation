@@ -65,6 +65,14 @@ struct SystemEnvironmentData
 	}
 };
 
+struct GameFolder
+{
+	std::string name;
+	std::string path;
+	std::set<std::string> extensions;
+	int maxDepth;
+};
+
 class SystemData;
 
 class BindableRandom : public IBindable
@@ -121,6 +129,7 @@ public:
 	static std::string getConfigPath();
 	
 	int getIndexDirectoryDepth();
+	static int getIndexDirectoryDepth(const std::string& systemName);
 
 	bool loadFeatures();
 
@@ -214,6 +223,8 @@ public:
 
 	static SystemData* loadSystem(std::string systemName, bool fullMode = true);
 	static std::map<std::string, std::string> getKnownSystemNames();
+	static std::vector<GameFolder> getGameFolders();
+	static bool mayContainGames(const std::string& systemName, const std::string& folderPath);
 
 	bool hasKeyboardMapping();
 	KeyMappingFile getKeyboardMapping();

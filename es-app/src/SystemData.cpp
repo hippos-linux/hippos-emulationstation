@@ -311,12 +311,35 @@ void SystemData::setIsGameSystemStatus()
 	mIsGameSystem = (mMetadata.name != "retropie" && mMetadata.name != "retrobat");
 }
 
+bool SystemData::mayContainGames(const std::string& systemName, const std::string& folderPath)
+{
+	static const std::set<std::string> excludedFolders = { "artwork", "media", "medias", "images", "manuals", "videos", "assets", "html_arrm", "bezels", "fonts", "logs", "screenshots" };
+
+	std::string fn = Utils::String::toLower(Utils::FileSystem::getFileName(folderPath));
+
+	if (fn[0] == '.' || excludedFolders.find(fn) != excludedFolders.cend() || Utils::String::startsWith(fn, "downloaded_"))
+		return false;
+
+	if (systemName == "wiiu" && (fn == "content" || fn == "meta"))
+		return false;
+
+	if (systemName == "vpinball" && fn == "roms")
+		return false;
+
+	return systemName != "ports" || fn != "portmaster";
+}
+
 int SystemData::getIndexDirectoryDepth()
+{
+	return getIndexDirectoryDepth(getName());
+}
+
+int SystemData::getIndexDirectoryDepth(const std::string& systemName)
 {
 	// Global value depth of subfolders to index under roms/<system> (0 = unlimited by default)
 	int maxDepth = Settings::IndexDirectoryDepth();
 	// Per-system override
-	auto sysDepth = Settings::getInstance()->getString(getName() + ".IndexDirectoryDepth");
+	auto sysDepth = Settings::getInstance()->getString(systemName + ".IndexDirectoryDepth");
 	if (!sysDepth.empty() && sysDepth != "auto")
 		maxDepth = Utils::String::toInteger(sysDepth);
 
@@ -390,10 +413,6 @@ void SystemData::populateFolder(FolderData* folder, std::unordered_map<std::stri
 		{
 			std::string fn = Utils::String::toLower(Utils::FileSystem::getFileName(filePath));
 
-			// Never look in "artwork", reserved for mame roms artwork
-			if (fn == "artwork")
-				continue;
-
 			if (preloadMedias && (!mHidden || Settings::HiddenSystemsShowGames()))
 			{
 				// Recurse list files in medias folder, just to let OS build filesystem cache 
@@ -411,21 +430,7 @@ void SystemData::populateFolder(FolderData* folder, std::unordered_map<std::stri
 				}
 			}
 
-			static std::set<std::string> excludedFolders = { "media", "medias", "images", "manuals", "videos", "assets", "html_arrm", "bezels", "fonts", "logs", "screenshots" };
-
-			// Don't loose time looking in downloaded_images, downloaded_videos & media folders
-			if (fn[0] == '.' || excludedFolders.find(fn) != excludedFolders.cend() || Utils::String::startsWith(fn, "downloaded_"))
-				continue;
-			
-			// Hardcoded optimisation : WiiU has so many files in content & meta directories
-			if (mMetadata.name == "wiiu" && (fn == "content" || fn == "meta"))
-				continue;
-
-			// Hardcoded optimisation : vpinball 'roms' subfolder must be excluded
-			if (mMetadata.name == "vpinball" && fn == "roms")
-				continue;			
-
-			if (mMetadata.name == "ports" && fn == "portmaster")
+			if (!mayContainGames(getName(), filePath))
 				continue;
 
 			// Index subfolder depth limit (maxDepth = 2 -> roms/<system>/<game>/<subfolder>/ is scanned, nothing deeper)
@@ -1151,11 +1156,57 @@ std::map<std::string, std::string> SystemData::getKnownSystemNames()
 
 #define readList(x) Utils::String::splitAny(x, " \t\r\n,", true)
 
+static std::set<std::string> readExtensions(const pugi::xml_node& system)
+{
+	std::set<std::string> extensions;
+	for (auto ext : readList(system.child("extension").text().get()))
+		extensions.insert(Utils::String::toLower(ext));
+
+	return extensions;
+}
+
+static std::string readStartPath(const pugi::xml_node& system)
+{
+	std::string path = Utils::FileSystem::getGenericPath(system.child("path").text().get());
+
+	if (path[0] == '~')
+	{
+		path.erase(0, 1);
+		path.insert(0, Paths::getHomePath());
+		path = Utils::FileSystem::getCanonicalPath(path);
+	}
+
+	return path;
+}
+
+std::vector<GameFolder> SystemData::getGameFolders()
+{
+	std::vector<GameFolder> ret;
+
+	pugi::xml_document doc;
+	if (!doc.load_file(WINSTRINGW(getConfigPath()).c_str()))
+		return ret;
+
+	pugi::xml_node systemList = doc.child("systemList");
+	if (!systemList)
+		return ret;
+
+	loadAdditionnalConfig(systemList);
+
+	for (pugi::xml_node system = systemList.child("system"); system; system = system.next_sibling("system"))
+	{
+		std::string name = system.child("name").text().get();
+		std::string path = readStartPath(system);
+		if (!path.empty())
+			ret.push_back({ name, path, readExtensions(system), getIndexDirectoryDepth(name) });
+	}
+
+	return ret;
+}
+
 SystemData* SystemData::loadSystem(pugi::xml_node system, bool fullMode)
 {
-	std::string path, cmd; // , name, fullname, themeFolder;
-
-	path = system.child("path").text().get();
+	std::string path = readStartPath(system);
 
 	SystemMetadata md;
 	md.name = system.child("name").text().get();
@@ -1166,15 +1217,9 @@ SystemData* SystemData::loadSystem(pugi::xml_node system, bool fullMode)
 	md.themeFolder = system.child("theme").text().as_string(md.name.c_str());
 
 	// convert extensions list from a string into a vector of strings
-	std::set<std::string> extensions;
-	for (auto ext : readList(system.child("extension").text().get()))
-	{
-		std::string extlow = Utils::String::toLower(ext);
-		if (extensions.find(extlow) == extensions.cend())
-			extensions.insert(extlow);
-	}
+	std::set<std::string> extensions = readExtensions(system);
 
-	cmd = system.child("command").text().get();
+	std::string cmd = system.child("command").text().get();
 
 	// platform id list
 	std::string platformList = system.child("platform").text().get();
@@ -1203,17 +1248,6 @@ SystemData* SystemData::loadSystem(pugi::xml_node system, bool fullMode)
 			platformIds.insert(platformId);
 		else if (str != NULL && str[0] != '\0' && platformId == PlatformIds::PLATFORM_UNKNOWN)
 			LOG(LogWarning) << "  Unknown platform for system \"" << md.name << "\" (platform \"" << str << "\" from list \"" << platformList << "\")";
-	}
-
-	//convert path to generic directory seperators
-	path = Utils::FileSystem::getGenericPath(path);
-
-	//expand home symbol if the startpath contains ~
-	if (path[0] == '~')
-	{
-		path.erase(0, 1);
-		path.insert(0, Paths::getHomePath());
-		path = Utils::FileSystem::getCanonicalPath(path);
 	}
 
 	//validate

@@ -37,6 +37,7 @@
 #include <sstream>
 #include <unordered_map>
 #include <optional>
+#include <cerrno>
 #include <climits>
 
 #include "Paths.h"
@@ -45,6 +46,34 @@ namespace Utils
 {
 	namespace FileSystem
 	{		
+		struct TextFile
+		{
+			Utils::Time::DateTime modified;
+			std::string text;
+		};
+
+		struct ReadAheadListings
+		{
+			std::shared_mutex mutex;
+			std::unordered_map<std::string, fileList> folders;
+			std::unordered_map<std::string, TextFile> textFiles;
+			int scan = 0;
+			int changes = 0;
+			bool ready = false;
+			bool inUse = false;
+		};
+
+		static ReadAheadListings mListings;
+
+		static void forgetListing(const std::string& path)
+		{
+			std::unique_lock<std::shared_mutex> guard(mListings.mutex);
+			mListings.folders.erase(getGenericPath(path));
+			mListings.folders.erase(getParent(getGenericPath(path)));
+			mListings.textFiles.erase(getGenericPath(path));
+			mListings.changes++;
+		}
+
 		struct FileCache
 		{
 			FileCache() 
@@ -182,6 +211,8 @@ namespace Utils
 
 			static void remove(const std::string& key)
 			{
+				forgetListing(key);
+
 				if (!Settings::UseFileCache())
 					return;
 
@@ -343,6 +374,9 @@ namespace Utils
 		void FileSystemCache::reset()
 		{
 			FileCache::resetCache();
+
+			if (!FolderListings::inUse())
+				FolderListings::clear();
 		}
 
 		void FileSystemCache::reset(const std::string& file)
@@ -470,6 +504,163 @@ namespace Utils
 		}
 #endif
 
+#if !defined(_WIN32)
+		static bool readFolder(const std::string& path, fileList& contentList)
+		{
+			DIR* dir = opendir(path.c_str());
+			if (dir == NULL)
+				return false;
+
+			errno = 0;
+			while (struct dirent* entry = readdir(dir))
+			{
+				std::string name(entry->d_name);
+				if (name == "." || name == "..")
+					continue;
+
+				FileInfo fi;
+				fi.path = getGenericPath(path + "/" + name);
+				fi.hidden = name[0] == '.';
+				fi.symlink = entry->d_type == DT_LNK;
+				fi.directory = entry->d_type == DT_DIR;
+
+				if (fi.symlink)
+				{
+					struct stat64 si;
+					fi.directory = stat64(resolveSymlink(fi.path).c_str(), &si) == 0 && S_ISDIR(si.st_mode);
+				}
+
+				contentList.push_back(fi);
+				errno = 0;
+			}
+
+			bool complete = errno == 0;
+			closedir(dir);
+			return complete;
+		}
+
+		static std::optional<fileList> findListing(const std::string& path)
+		{
+			std::shared_lock<std::shared_mutex> guard(mListings.mutex);
+			if (!mListings.inUse)
+				return std::nullopt;
+
+			auto it = mListings.folders.find(path);
+			if (it == mListings.folders.cend())
+				return std::nullopt;
+
+			return it->second;
+		}
+#endif
+
+		FolderListings::Use::Use()
+		{
+			std::unique_lock<std::shared_mutex> guard(mListings.mutex);
+			mListings.inUse = mListings.ready;
+		}
+
+		FolderListings::Use::~Use()
+		{
+			clear();
+		}
+
+		int FolderListings::begin()
+		{
+			clear();
+			std::shared_lock<std::shared_mutex> guard(mListings.mutex);
+			return mListings.scan;
+		}
+
+		std::optional<fileList> FolderListings::read(int scan, const std::string& _path)
+		{
+#if defined(_WIN32)
+			return std::nullopt;
+#else
+			std::string path = getGenericPath(_path);
+			int changes;
+			{
+				std::shared_lock<std::shared_mutex> guard(mListings.mutex);
+				if (mListings.scan != scan)
+					return std::nullopt;
+
+				changes = mListings.changes;
+			}
+
+			fileList files;
+			if (!readFolder(path, files))
+				return std::nullopt;
+
+			std::unique_lock<std::shared_mutex> guard(mListings.mutex);
+			if (mListings.scan != scan)
+				return std::nullopt;
+
+			if (mListings.changes == changes)
+				mListings.folders[path] = files;
+
+			return files;
+#endif
+		}
+
+		void FolderListings::readText(int scan, const std::string& _path)
+		{
+			std::string path = getGenericPath(_path);
+			int changes;
+			{
+				std::shared_lock<std::shared_mutex> guard(mListings.mutex);
+				changes = mListings.changes;
+			}
+
+			TextFile file{ getFileModificationDate(path), readAllText(path) };
+			if (file.text.empty())
+				return;
+
+			std::unique_lock<std::shared_mutex> guard(mListings.mutex);
+			if (mListings.scan == scan && mListings.changes == changes)
+				mListings.textFiles[path] = std::move(file);
+		}
+
+		static std::optional<TextFile> findTextFile(const std::string& path)
+		{
+			std::shared_lock<std::shared_mutex> guard(mListings.mutex);
+			if (!mListings.inUse)
+				return std::nullopt;
+
+			auto it = mListings.textFiles.find(getGenericPath(path));
+			if (it == mListings.textFiles.cend())
+				return std::nullopt;
+
+			return it->second;
+		}
+
+		void FolderListings::finish(int scan)
+		{
+			std::unique_lock<std::shared_mutex> guard(mListings.mutex);
+			if (mListings.scan == scan)
+				mListings.ready = true;
+		}
+
+		bool FolderListings::isReady()
+		{
+			std::shared_lock<std::shared_mutex> guard(mListings.mutex);
+			return mListings.ready;
+		}
+
+		bool FolderListings::inUse()
+		{
+			std::shared_lock<std::shared_mutex> guard(mListings.mutex);
+			return mListings.inUse;
+		}
+
+		void FolderListings::clear()
+		{
+			std::unique_lock<std::shared_mutex> guard(mListings.mutex);
+			mListings.folders.clear();
+			mListings.textFiles.clear();
+			mListings.scan++;
+			mListings.ready = false;
+			mListings.inUse = false;
+		}
+
 		fileList getDirectoryFiles(const std::string& _path)
 		{
 			std::string path = getGenericPath(_path);
@@ -541,46 +732,13 @@ namespace Utils
 					FindClose(hFind);
 				}
 #else // _WIN32
-				DIR* dir = opendir(path.c_str());
+				if (auto listing = findListing(path))
+					contentList = std::move(listing.value());
+				else
+					readFolder(path, contentList);
 
-				if (dir != NULL)
-				{
-					struct dirent* entry;
-
-					// loop over all files in the directory
-					while ((entry = readdir(dir)) != NULL)
-					{
-						std::string name(entry->d_name);
-
-						// ignore "." and ".."
-						if ((name != ".") && (name != ".."))
-						{
-							std::string fullName(getGenericPath(path + "/" + name));
-
-							FileInfo fi;
-							fi.path = fullName;
-							fi.hidden = getFileName(fullName)[0] == '.';
-
-							if (entry->d_type == 10) // DT_LNK
-							{
-								struct stat64 si;
-								if (stat64(resolveSymlink(fullName).c_str(), &si) == 0)
-									fi.directory = S_ISDIR(si.st_mode);
-								else
-									fi.directory = false;
-							}
-							else
-								fi.directory = (entry->d_type == 4); // DT_DIR;
-
-							FileCache::add(fullName, true, fi.directory, entry->d_type == 10);
-
-							//DT_LNK
-							contentList.push_back(fi);
-						}
-					}
-
-					closedir(dir);
-				}
+				for (const auto& fi : contentList)
+					FileCache::add(fi.path, true, fi.directory, fi.symlink);
 #endif // _WIN32
 
 			}
@@ -1352,6 +1510,9 @@ namespace Utils
 
 		Utils::Time::DateTime getFileModificationDate(const std::string& _path)
 		{
+			if (auto file = findTextFile(_path))
+				return file->modified;
+
 			std::string path = getGenericPath(_path);
 			struct stat64 info;
 
@@ -1375,6 +1536,7 @@ namespace Utils
 			if (file.read(bom, 3) && bom[0] == '\xEF' && bom[1] == '\xBB' && bom[2] == '\xBF')			
 				return;
 			
+			file.clear();
 			file.seekg(0);
 		}
 
@@ -1417,6 +1579,9 @@ namespace Utils
 
 		std::string	readAllText(const std::string& fileName)
 		{
+			if (auto file = findTextFile(fileName))
+				return file->text;
+
 			std::ifstream t(WINSTRINGW(fileName));
 
 			skipUtf8Bom(t);

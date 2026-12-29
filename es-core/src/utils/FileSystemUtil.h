@@ -3,6 +3,7 @@
 #define ES_CORE_UTILS_FILE_SYSTEM_UTIL_H
 
 #include <list>
+#include <optional>
 #include <string>
 #include <vector>
 #include "utils/TimeUtil.h"
@@ -52,6 +53,8 @@ namespace Utils
 			bool directory;
 #if WIN32
 			time_t lastWriteTime;
+#else
+			bool symlink;
 #endif
 		};
 
@@ -94,6 +97,25 @@ namespace Utils
 		public:
 			static void reset();
 			static void reset(const std::string& file);
+		};
+
+		class FolderListings
+		{
+		public:
+			class Use
+			{
+			public:
+				Use();
+				~Use();
+			};
+
+			static int  begin();
+			static std::optional<fileList> read(int scan, const std::string& path);
+			static void readText(int scan, const std::string& path);
+			static void finish(int scan);
+			static bool isReady();
+			static bool inUse();
+			static void clear();
 		};
 
 	} // FileSystem::

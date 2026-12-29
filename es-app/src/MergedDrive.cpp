@@ -14,6 +14,7 @@ namespace MergedDrive
 {
 #if defined(WIN32)
 	bool isOnMergedDrive(const std::string& path) { return false; }
+	void prepareFolder(const std::string& dir) { }
 	std::optional<std::unordered_set<std::string>> internalFileNames(const std::string& dir) { return std::nullopt; }
 #else
 	struct Pool
@@ -29,10 +30,27 @@ namespace MergedDrive
 		return size > 0 ? std::string(value, size) : std::string();
 	}
 
+	static std::mutex mPoolsLock;
+	static std::map<std::string, Pool> mPools;
+
+	static std::optional<Pool> knownPool(const std::string& dir)
+	{
+		std::lock_guard<std::mutex> guard(mPoolsLock);
+		auto it = mPools.find(dir);
+		if (it == mPools.cend())
+			return std::nullopt;
+
+		return it->second;
+	}
+
 	static Pool findPool(const std::string& dir)
 	{
 		for (std::string current = dir; !current.empty() && current != "/"; current = Utils::FileSystem::getParent(current))
 		{
+			auto known = knownPool(current);
+			if (known.has_value() && !known->internalBranch.empty())
+				return known.value();
+
 			std::string branches = readAttribute(current + "/.mergerfs", "user.mergerfs.branches");
 			if (branches.empty())
 				continue;
@@ -45,15 +63,19 @@ namespace MergedDrive
 
 	static Pool poolFor(const std::string& dir)
 	{
-		static std::mutex lock;
-		static std::map<std::string, Pool> byDirectory;
+		auto known = knownPool(dir);
+		if (known.has_value())
+			return known.value();
 
-		std::lock_guard<std::mutex> guard(lock);
-		auto it = byDirectory.find(dir);
-		if (it == byDirectory.cend())
-			it = byDirectory.emplace(dir, findPool(dir)).first;
+		Pool pool = findPool(dir);
 
-		return it->second;
+		std::lock_guard<std::mutex> guard(mPoolsLock);
+		return mPools.emplace(dir, pool).first->second;
+	}
+
+	void prepareFolder(const std::string& dir)
+	{
+		poolFor(dir);
 	}
 
 	bool isOnMergedDrive(const std::string& path)
