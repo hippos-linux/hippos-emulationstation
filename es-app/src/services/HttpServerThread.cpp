@@ -646,7 +646,7 @@ void HttpServerThread::run()
 		mWindow->postToUiThread([msg, w]()
 		{
 			w->pushGui(new GuiMsgBox(w, msg,
-				_("REFRESH NOW"), [w] { GuiMenu::updateGameLists(w, false); },
+				_("REFRESH NOW"), [w] { w->requestGamelistReload(); },
 				_("LATER"), nullptr));
 		});
 	});
@@ -963,7 +963,7 @@ void HttpServerThread::run()
 			res.status = 201;
 
 			Window* w = mWindow;
-			mWindow->postToUiThread([w]() { GuiMenu::updateGameLists(w, false); });
+			mWindow->postToUiThread([w]() { w->requestGamelistReload(); });
 		}
 		else if (ViewController::hasInstance())
 		{

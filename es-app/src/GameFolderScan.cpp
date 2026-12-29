@@ -24,34 +24,41 @@ using Utils::FileSystem::FolderListings;
 namespace GameFolderScan
 {
 	static const int SCAN_THREADS = 8;
+	static const auto PROGRESS_INTERVAL = std::chrono::milliseconds(50);
 
 	static std::thread mThread;
 	static std::atomic<bool> mCancelled(false);
 	static bool mRunning = false;
 	static bool mRequestedAgain = false;
+	static bool mUpdateRequested = false;
+	static bool mUpdating = false;
 
 	struct FolderQueue
 	{
-		FolderQueue(int scanId, bool playlists) :
-			pool("scanGameFolders", -SCAN_THREADS), scan(scanId), readPlaylists(playlists), queued(0), done(0) { }
+		FolderQueue(const std::vector<GameFolder>& gameFolders, int scanId, bool playlists) :
+			systems(gameFolders), pending(gameFolders.size()), unfinished(0), queued(0),
+			scan(scanId), readPlaylists(playlists), pool("scanGameFolders", -SCAN_THREADS) { }
 
-		void queue(const std::function<void()>& work)
+		void queue(size_t system, const std::function<void()>& work)
 		{
 			queued++;
-			pool.queueWorkItem([this, work]
+			unfinished++;
+			pending[system]++;
+			pool.queueWorkItem([this, system, work]
 			{
 				struct Finished
 				{
-					std::atomic<int>& count;
-					~Finished() { count++; }
-				} finished{ done };
+					std::atomic<int>& pending;
+					std::atomic<int>& unfinished;
+					~Finished() { pending--; unfinished--; }
+				} finished{ pending[system], unfinished };
 
 				if (!mCancelled)
 					work();
 			});
 		}
 
-		void readFolder(const GameFolder& system, const std::string& path, int depth)
+		void readFolder(size_t index, const std::string& path, int depth)
 		{
 			auto files = FolderListings::read(scan, path);
 			if (!files.has_value())
@@ -59,6 +66,7 @@ namespace GameFolderScan
 
 			MergedDrive::prepareFolder(path);
 
+			const GameFolder& system = systems[index];
 			bool readSubfolders = system.maxDepth == 0 || depth < system.maxDepth;
 
 			for (const auto& file : files.value())
@@ -67,41 +75,68 @@ namespace GameFolderScan
 				{
 					std::string extension = Utils::String::toLower(Utils::FileSystem::getExtension(file.path));
 					if (readSubfolders && system.extensions.count(extension) == 0 && SystemData::mayContainGames(system.name, file.path))
-						queue([this, &system, path = file.path, depth] { readFolder(system, path, depth + 1); });
+						queue(index, [this, index, path = file.path, depth] { readFolder(index, path, depth + 1); });
 				}
 				else if (readPlaylists && !file.hidden && FileData::hasContentFiles(file.path, system.extensions))
-					queue([this, path = file.path] { FolderListings::readText(scan, path); });
+					queue(index, [this, path = file.path] { FolderListings::readText(scan, path); });
 			}
 		}
 
-		Utils::ThreadPool pool;
+		std::string systemBeingRead() const
+		{
+			for (size_t i = 0; i < systems.size(); i++)
+				if (pending[i] > 0)
+					return systems[i].fullName;
+
+			return "";
+		}
+
+		float progress() const
+		{
+			int left = unfinished;
+			return 1 - left / (float)queued;
+		}
+
+		const std::vector<GameFolder>& systems;
+		std::vector<std::atomic<int>> pending;
+		std::atomic<int> unfinished;
+		std::atomic<int> queued;
 		int scan;
 		bool readPlaylists;
-		std::atomic<int> queued;
-		std::atomic<int> done;
+		Utils::ThreadPool pool;
 	};
 
-	static void run(Window* window, AsyncNotificationComponent* notification, const std::vector<GameFolder>& systems, bool readPlaylists)
+	static void readFolders(const std::vector<GameFolder>& systems, int scan, bool readPlaylists, const ProgressCallback& showProgress)
 	{
-		int scan = FolderListings::begin();
-
 		{
-			FolderQueue folders(scan, readPlaylists);
-			for (const auto& system : systems)
-				folders.queue([&folders, &system] { folders.readFolder(system, system.path, 0); });
+			FolderQueue folders(systems, scan, readPlaylists);
+			for (size_t i = 0; i < systems.size(); i++)
+				folders.queue(i, [&folders, &systems, i] { folders.readFolder(i, systems[i].path, 0); });
 
 			folders.pool.start();
-			while (folders.done < folders.queued)
+
+			auto nextUpdate = std::chrono::steady_clock::now() + PROGRESS_INTERVAL;
+			while (folders.unfinished > 0)
 			{
-				notification->updatePercent(folders.done * 100 / folders.queued);
-				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+				std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				if (std::chrono::steady_clock::now() < nextUpdate)
+					continue;
+
+				showProgress(folders.systemBeingRead(), folders.progress());
+				nextUpdate = std::chrono::steady_clock::now() + PROGRESS_INTERVAL;
 			}
 		}
+
+		if (!mCancelled)
+			FolderListings::finish(scan);
+	}
+
+	static void run(Window* window, AsyncNotificationComponent* notification, const std::vector<GameFolder>& systems, int scan, bool readPlaylists)
+	{
+		readFolders(systems, scan, readPlaylists, [notification](const std::string&, float progress) { notification->updatePercent(progress * 100); });
 
 		if (mCancelled)
 			return;
-
-		FolderListings::finish(scan);
 
 		window->postToUiThread([window, notification]
 		{
@@ -116,6 +151,11 @@ namespace GameFolderScan
 		});
 	}
 
+	void read(const std::vector<GameFolder>& systems, const ProgressCallback& showProgress)
+	{
+		readFolders(systems, FolderListings::begin(), Settings::RemoveMultiDiskContent(), showProgress);
+	}
+
 	void start(Window* window)
 	{
 		if (mRunning)
@@ -126,7 +166,13 @@ namespace GameFolderScan
 
 		mRequestedAgain = false;
 
-		if (Settings::ParseGamelistOnly())
+		if (mUpdateRequested)
+		{
+			mUpdateRequested = false;
+			mUpdating = true;
+		}
+
+		if (!mUpdating && Settings::ParseGamelistOnly())
 		{
 			window->reloadGamelistsWhenMenusClose();
 			return;
@@ -138,19 +184,28 @@ namespace GameFolderScan
 		notification->updateTitle(ICONINDEX + _("UPDATING GAMELISTS"));
 		notification->updateText(_("Searching for games..."));
 
-		mThread = std::thread(run, window, notification, SystemData::getGameFolders(), Settings::RemoveMultiDiskContent());
+		mThread = std::thread(run, window, notification, SystemData::getGameFolders(), FolderListings::begin(), mUpdating || Settings::RemoveMultiDiskContent());
+	}
+
+	void update(Window* window)
+	{
+		mUpdateRequested = true;
+		start(window);
 	}
 
 	void reload(Window* window)
 	{
-		if (!Settings::ParseGamelistOnly() && !FolderListings::isReady())
+		if ((mUpdating || !Settings::ParseGamelistOnly()) && !FolderListings::isReady())
 		{
 			start(window);
 			return;
 		}
 
+		bool update = mUpdating;
+		mUpdating = false;
+
 		FolderListings::Use listings;
-		GuiMenu::updateGameLists(window, false);
+		GuiMenu::reloadGameLists(window, update);
 	}
 
 	void stop()

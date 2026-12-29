@@ -1,4 +1,5 @@
 #include "guis/GuiMenu.h"
+#include "GameFolderScan.h"
 #include "guis/GuiRommSettings.h"
 #include "romm/RommConfig.h"
 
@@ -3517,7 +3518,7 @@ void GuiMenu::openMissingBiosSettings()
 	GuiBios::show(mWindow);
 }
 
-void GuiMenu::updateGameLists(Window* window, bool confirm)
+static bool askToStopBackgroundTask(Window* window)
 {
 	if (ThreadedScraper::isRunning())
 	{
@@ -3525,7 +3526,7 @@ void GuiMenu::updateGameLists(Window* window, bool confirm)
 			_("YES"), [] { ThreadedScraper::stop(); },
 			_("NO"), nullptr));
 
-		return;
+		return true;
 	}
 
 	if (ThreadedHasher::isRunning())
@@ -3534,19 +3535,31 @@ void GuiMenu::updateGameLists(Window* window, bool confirm)
 			_("YES"), [] { ThreadedHasher::stop(); },
 			_("NO"), nullptr));
 
-		return;
+		return true;
 	}
 
-	if (!confirm)
-	{
-		ViewController::reloadAllGames(window, true, true);
+	return false;
+}
+
+void GuiMenu::reloadGameLists(Window* window, bool update)
+{
+	if (!askToStopBackgroundTask(window))
+		ViewController::reloadAllGames(window, true, true, update);
+}
+
+void GuiMenu::updateGameLists(Window* window)
+{
+	if (askToStopBackgroundTask(window))
 		return;
-	}
 
 	window->pushGui(new GuiMsgBox(window, _("REALLY UPDATE GAMELISTS?"), _("YES"), [window]
 		{
 			Scripting::fireEvent("update-gamelists");
-			ViewController::reloadAllGames(window, true, true, true);
+
+			while (window->peekGui() && window->peekGui() != ViewController::get())
+				delete window->peekGui();
+
+			GameFolderScan::update(window);
 		},
 		_("NO"), nullptr));
 }

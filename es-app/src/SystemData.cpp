@@ -1,4 +1,6 @@
 #include "SystemData.h"
+#include "GameFolderScan.h"
+#include <optional>
 #include "MergedDrive.h"
 #include "romm/RommCatalog.h"
 
@@ -965,6 +967,24 @@ bool SystemData::loadConfig(Window* window)
 
 	CustomFeatures::loadEsFeaturesFile();
 
+	std::optional<Utils::FileSystem::FolderListings::Use> listings;
+	float loadingStart = 0;
+
+	auto showProgress = [window](const std::string& text, float progress)
+	{
+		if (window != NULL)
+			window->renderSplashScreen(text, progress);
+	};
+
+	if (!Settings::ParseGamelistOnly() && !Utils::FileSystem::FolderListings::inUse())
+	{
+		loadingStart = 0.5f;
+		GameFolderScan::read(readGameFolders(systemList), [&](const std::string& systemName, float progress) { showProgress(systemName, progress * loadingStart); });
+		listings.emplace();
+	}
+
+	auto showLoading = [&](const std::string& text, int loadedCount) { showProgress(text, loadingStart + (1 - loadingStart) * loadedCount / (systemCount + 2)); };
+
 	int currentSystem = 0;
 
 	typedef SystemData* SystemDataPtr;
@@ -1000,8 +1020,7 @@ bool SystemData::loadConfig(Window* window)
 		{
 			std::string fullname = system.child("fullname").text().get();
 
-			if (window != NULL)
-				window->renderSplashScreen(fullname, systemCount == 0 ? 0 : (float)currentSystem / (float)(systemCount + 2));
+			showLoading(fullname, currentSystem);
 
 			std::string nm = system.child("name").text().get();
 
@@ -1017,13 +1036,13 @@ bool SystemData::loadConfig(Window* window)
 	{
 		if (window != NULL)
 		{
-			pThreadPool->wait([window, &systemLoaded, systemCount, &systemsNames]
+			pThreadPool->wait([&showLoading, &systemLoaded, systemCount, &systemsNames]
 			{
 				auto loading = std::find(systemLoaded.cbegin(), systemLoaded.cend(), false);
 				if (loading != systemLoaded.cend())
 				{
 					int loadedCount = std::count(systemLoaded.cbegin(), systemLoaded.cend(), true);
-					window->renderSplashScreen(systemsNames.at(loading - systemLoaded.cbegin()), (float)loadedCount / (float)(systemCount + 2));
+					showLoading(systemsNames.at(loading - systemLoaded.cbegin()), loadedCount);
 				}
 			}, 50);
 		}
@@ -1040,13 +1059,11 @@ bool SystemData::loadConfig(Window* window)
 		delete[] systems;
 		delete pThreadPool;
 
-		if (window != NULL)
-			window->renderSplashScreen(_("Collections"), systemCount == 0 ? 0 : currentSystem / (float)(systemCount + 1));
+		showLoading(_("Collections"), currentSystem + 1);
 	}
 	else
 	{
-		if (window != NULL)
-			window->renderSplashScreen(_("Collections"), systemCount == 0 ? 0 : currentSystem / (float)(systemCount + 1));
+		showLoading(_("Collections"), currentSystem + 1);
 
 		CollectionSystemManager::get()->loadCollectionSystems();
 	}
@@ -1179,29 +1196,34 @@ static std::string readStartPath(const pugi::xml_node& system)
 	return path;
 }
 
-std::vector<GameFolder> SystemData::getGameFolders()
+std::vector<GameFolder> SystemData::readGameFolders(const pugi::xml_node& systemList)
 {
 	std::vector<GameFolder> ret;
-
-	pugi::xml_document doc;
-	if (!doc.load_file(WINSTRINGW(getConfigPath()).c_str()))
-		return ret;
-
-	pugi::xml_node systemList = doc.child("systemList");
-	if (!systemList)
-		return ret;
-
-	loadAdditionnalConfig(systemList);
 
 	for (pugi::xml_node system = systemList.child("system"); system; system = system.next_sibling("system"))
 	{
 		std::string name = system.child("name").text().get();
 		std::string path = readStartPath(system);
 		if (!path.empty())
-			ret.push_back({ name, path, readExtensions(system), getIndexDirectoryDepth(name) });
+			ret.push_back({ name, system.child("fullname").text().get(), path, readExtensions(system), getIndexDirectoryDepth(name) });
 	}
 
 	return ret;
+}
+
+std::vector<GameFolder> SystemData::getGameFolders()
+{
+	pugi::xml_document doc;
+	if (!doc.load_file(WINSTRINGW(getConfigPath()).c_str()))
+		return {};
+
+	pugi::xml_node systemList = doc.child("systemList");
+	if (!systemList)
+		return {};
+
+	loadAdditionnalConfig(systemList);
+
+	return readGameFolders(systemList);
 }
 
 SystemData* SystemData::loadSystem(pugi::xml_node system, bool fullMode)

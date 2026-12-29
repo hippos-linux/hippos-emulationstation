@@ -68,6 +68,7 @@ struct SystemEnvironmentData
 struct GameFolder
 {
 	std::string name;
+	std::string fullName;
 	std::string path;
 	std::set<std::string> extensions;
 	int maxDepth;
@@ -274,6 +275,7 @@ private:
 
 	static SystemData* loadSystem(pugi::xml_node system, bool fullMode = true);
 	static void loadAdditionnalConfig(pugi::xml_node& srcSystems);
+	static std::vector<GameFolder> readGameFolders(const pugi::xml_node& systemList);
 
 	FileFilterIndex* mFilterIndex;
 

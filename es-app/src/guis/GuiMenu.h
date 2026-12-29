@@ -38,7 +38,8 @@ public:
 
         static void openThemeConfiguration(Window* mWindow, GuiComponent* s, std::shared_ptr<OptionListComponent<std::string>> theme_set, const std::string systemTheme = "");
 
-        static void updateGameLists(Window* window, bool confirm = true);
+        static void updateGameLists(Window* window);
+        static void reloadGameLists(Window* window, bool update);
         static void editKeyboardMappings(Window *window, IKeyboardMapContainer* mapping, bool editable);
 
 private:

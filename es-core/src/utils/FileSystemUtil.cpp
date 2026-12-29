@@ -434,52 +434,15 @@ namespace Utils
 					FindClose(hFind);
 				}
 #else // _WIN32
-				DIR* dir = opendir(path.c_str());
-
-				if(dir != NULL)
+				for (const auto& file : getDirectoryFiles(path))
 				{
-					struct dirent* entry;
+					if (!includeHidden && file.hidden)
+						continue;
 
-					// loop over all files in the directory
-					while((entry = readdir(dir)) != NULL)
-					{
-						std::string name(entry->d_name);
+					contentList.push_back(file.path);
 
-						// ignore "." and ".."
-						if((name != ".") && (name != ".."))
-						{
-							std::string fullName(getGenericPath(path + "/" + name));
-							
-							bool hidden = getFileName(fullName)[0] == '.';
-							bool directory = false;							
-
-							if (entry->d_type == 10)
-							{
-								struct stat64 info;
-								if (stat64(resolveSymlink(fullName).c_str(), &info) == 0)
-									directory = S_ISDIR(info.st_mode);
-								else
-									directory = false;
-							}
-							else
-								directory = (entry->d_type == 4);
-
-							FileCache::add(fullName, true, directory, entry->d_type == 10);
-
-							if (!includeHidden && hidden)
-								continue;
-
-							contentList.push_back(fullName);
-
-							if (_recursive && directory)
-							{
-								for (auto item : getDirContent(fullName, true, includeHidden))
-									contentList.push_back(item);
-							}
-						}
-					}
-
-					closedir(dir);
+					if (_recursive && file.directory)
+						contentList.splice(contentList.end(), getDirContent(file.path, true, includeHidden));
 				}
 #endif // _WIN32
 
